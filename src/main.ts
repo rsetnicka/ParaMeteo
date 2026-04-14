@@ -22,15 +22,19 @@ type PanelId =
 
 const panels: { id: PanelId; title: string; hint?: string; openLabel?: string }[] = [
   { id: 'paraglidable', title: 'Paraglidable' },
+  {
+    id: 'xcmeteo',
+    title: 'XCMeteo',
+    hint: 'Location and time are passed in the page URL (same as sharing from XCMeteo).',
+  },
   { id: 'shmu-mgram', title: 'SHMU — Meteogram (ALADIN)' },
-  { id: 'xcmeteo', title: 'XCMeteo', hint: 'No public location URL — use search inside the site.' },
+  { id: 'shmu-aladin', title: 'SHMU — EPSGRAM (A-LAEF)' },
   {
     id: 'windy',
     title: 'Windy',
     hint: 'The embed has no search box — use the bar at the top of this page, then Search. “Meteogram” opens full Windy with the chart for that place.',
     openLabel: 'Meteogram',
   },
-  { id: 'shmu-aladin', title: 'SHMU — EPSGRAM (A-LAEF)' },
   { id: 'soaring', title: 'Soaringmeteo' },
 ]
 
@@ -39,14 +43,17 @@ const DEFAULT_LON = 17.322
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
-  props: Record<string, string> = {},
+  props: Record<string, string | boolean> = {},
   children: (string | Node)[] = [],
 ): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag)
   for (const [k, v] of Object.entries(props)) {
-    if (k === 'className') node.className = v
-    else if (k === 'textContent') node.textContent = v
-    else node.setAttribute(k, v)
+    if (k === 'className') node.className = String(v)
+    else if (k === 'textContent') node.textContent = String(v)
+    else if (k === 'disabled' && typeof v === 'boolean') (node as HTMLButtonElement).disabled = v
+    else if (k === 'checked' && typeof v === 'boolean') (node as HTMLInputElement).checked = v
+    else if (k === 'hidden' && typeof v === 'boolean') (node as HTMLElement).hidden = v
+    else node.setAttribute(k, String(v))
   }
   for (const c of children) {
     node.append(typeof c === 'string' ? document.createTextNode(c) : c)
@@ -59,6 +66,19 @@ function buildShell(): void {
   root.innerHTML = ''
 
   const header = el('header', { className: 'app-header' })
+  const urlToggle = el('div', { className: 'header-url-toggle' })
+  const urlCheckbox = el('input', {
+    type: 'checkbox',
+    id: 'toggle-panel-urls',
+    className: 'header-url-toggle-input',
+  }) as HTMLInputElement
+  const urlLabel = el(
+    'label',
+    { className: 'header-url-toggle-label', for: 'toggle-panel-urls' },
+    ['Show panel URLs'],
+  )
+  urlToggle.append(urlCheckbox, urlLabel)
+
   const form = el('form', { className: 'search-form', id: 'search-form' })
   const input = el('input', {
     type: 'search',
@@ -71,7 +91,7 @@ function buildShell(): void {
   const submit = el('button', { type: 'submit', className: 'search-submit' }, ['Search'])
   const status = el('p', { className: 'status', id: 'status', 'aria-live': 'polite' })
   form.append(input, submit)
-  header.append(form, status)
+  header.append(urlToggle, form, status)
 
   const grid = el('main', { className: 'panel-grid' })
   for (const p of panels) {
@@ -93,27 +113,81 @@ function buildShell(): void {
     const hint = p.hint
       ? el('p', { className: 'panel-hint' }, [p.hint])
       : null
+    const urlsBox = el('div', { className: 'panel-urls' })
+    const embedRow = el('div', { className: 'panel-url-line' })
+    embedRow.append(
+      el('span', { className: 'panel-url-label' }, ['Embed']),
+      el('a', {
+        className: 'panel-url-link',
+        target: '_blank',
+        rel: 'noopener noreferrer',
+      }) as HTMLAnchorElement,
+    )
+    const embedLink = embedRow.querySelector<HTMLAnchorElement>('.panel-url-link')!
+    const openRow = el('div', { className: 'panel-url-line panel-url-open-row', hidden: true })
+    openRow.append(
+      el('span', { className: 'panel-url-label' }, ['Open tab']),
+      el('a', {
+        className: 'panel-url-link',
+        target: '_blank',
+        rel: 'noopener noreferrer',
+      }) as HTMLAnchorElement,
+    )
+    const openTabLink = openRow.querySelector<HTMLAnchorElement>('.panel-url-link')!
+    urlsBox.append(embedRow, openRow)
+    embedLink.dataset.role = 'embed-url'
+    openTabLink.dataset.role = 'open-tab-url'
     const body = el('div', { className: 'panel-body' })
+    const isShmu = p.id === 'shmu-mgram' || p.id === 'shmu-aladin'
     const iframe = el('iframe', {
       className: 'panel-frame',
       title: p.title,
-      sandbox:
-        'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms',
-      loading: 'lazy',
-      referrerpolicy: 'no-referrer-when-downgrade',
+      // SHMU: no sandbox so consent cookies / storage behave like a normal embed (sandboxed
+      // cross-origin frames are often treated more strictly by browsers). Delegate storage-access
+      // so the frame can use unpartitioned cookie access when the site requests it.
+      ...(isShmu
+        ? {
+            loading: 'eager',
+            allow: 'storage-access *',
+          }
+        : {
+            sandbox:
+              'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms',
+            loading: 'lazy',
+            referrerpolicy: 'no-referrer-when-downgrade',
+          }),
     }) as HTMLIFrameElement
     body.append(iframe)
     section.append(head)
     if (hint) section.append(hint)
+    section.append(urlsBox)
     section.append(body)
     grid.append(section)
   }
 
   root.append(header, grid)
+
+  const app = document.querySelector<HTMLDivElement>('#app')!
+  urlCheckbox.addEventListener('change', () => {
+    app.classList.toggle('show-panel-urls', urlCheckbox.checked)
+  })
 }
 
-/** Windy’s embed is a SPA; blank first so each search reloads the new coordinates. */
+function iframeSrcPointsToSameUrl(iframe: HTMLIFrameElement, url: string): boolean {
+  const prev = iframe.getAttribute('src')
+  if (!prev || prev === 'about:blank') return false
+  try {
+    return new URL(prev, window.location.href).href === new URL(url, window.location.href).href
+  } catch {
+    return prev === url
+  }
+}
+
+/** Windy / XCMeteo behave as SPAs; blank first so each search reloads the new URL. */
 function setIframeSrc(iframe: HTMLIFrameElement, url: string, forceReload: boolean): void {
+  if (iframeSrcPointsToSameUrl(iframe, url)) {
+    return
+  }
   if (!forceReload) {
     iframe.src = url
     return
@@ -127,11 +201,36 @@ function setIframeSrc(iframe: HTMLIFrameElement, url: string, forceReload: boole
 function panelEls(id: PanelId): {
   iframe: HTMLIFrameElement
   open: HTMLAnchorElement
+  urlEmbed: HTMLAnchorElement
+  urlOpenRow: HTMLElement
+  urlOpenTab: HTMLAnchorElement
 } {
   const section = document.querySelector(`[data-panel="${id}"]`)!
   return {
     iframe: section.querySelector<HTMLIFrameElement>('.panel-frame')!,
     open: section.querySelector<HTMLAnchorElement>('.open-link')!,
+    urlEmbed: section.querySelector<HTMLAnchorElement>('a.panel-url-link[data-role="embed-url"]')!,
+    urlOpenRow: section.querySelector<HTMLElement>('.panel-url-open-row')!,
+    urlOpenTab: section.querySelector<HTMLAnchorElement>('a.panel-url-link[data-role="open-tab-url"]')!,
+  }
+}
+
+function syncPanelUrlLinks(
+  urls: Record<PanelId, string>,
+  openUrls: Partial<Record<PanelId, string>>,
+): void {
+  for (const p of panels) {
+    const embed = urls[p.id]
+    const open = openUrls[p.id] ?? embed
+    const { urlEmbed, urlOpenRow, urlOpenTab } = panelEls(p.id)
+    urlEmbed.href = embed
+    urlEmbed.textContent = embed
+    urlEmbed.title = embed
+    const split = open !== embed
+    urlOpenRow.hidden = !split
+    urlOpenTab.href = open
+    urlOpenTab.textContent = open
+    urlOpenTab.title = open
   }
 }
 
@@ -175,7 +274,7 @@ async function applySearch(query: string): Promise<void> {
   const urls: Record<PanelId, string> = {
     paraglidable: buildParaglidableUrl(lat, lon, mapZoom),
     'shmu-mgram': buildShmuMeteogramUrl(shmu.nwpMesto),
-    xcmeteo: buildXcMeteoUrl(),
+    xcmeteo: buildXcMeteoUrl(lat, lon, { at: new Date(), search: q }),
     windy: buildWindyEmbedUrl(lat, lon, windyZoom),
     'shmu-aladin': buildShmuAladinUrl(shmu.nwpMesto),
     soaring: buildSoaringmeteoUrl(lat, lon, soaringZoom),
@@ -188,9 +287,10 @@ async function applySearch(query: string): Promise<void> {
   for (const p of panels) {
     const { iframe, open } = panelEls(p.id)
     const url = urls[p.id]
-    setIframeSrc(iframe, url, p.id === 'windy')
+    setIframeSrc(iframe, url, p.id === 'windy' || p.id === 'xcmeteo')
     open.href = openUrls[p.id] ?? url
   }
+  syncPanelUrlLinks(urls, openUrls)
 
   let msg = `Showing: ${geo.displayName}`
   if (shmu.degraded && shmu.message) {
@@ -206,7 +306,7 @@ function applyDefaults(): void {
   const urls: Record<PanelId, string> = {
     paraglidable: buildParaglidableUrl(DEFAULT_LAT, DEFAULT_LON, defaultZoom.mapZoom),
     'shmu-mgram': buildShmuMeteogramUrl(shmuId),
-    xcmeteo: buildXcMeteoUrl(),
+    xcmeteo: buildXcMeteoUrl(DEFAULT_LAT, DEFAULT_LON, { at: new Date(), dayOffset: 1 }),
     windy: buildWindyEmbedUrl(DEFAULT_LAT, DEFAULT_LON, defaultZoom.windyZoom),
     'shmu-aladin': buildShmuAladinUrl(shmuId),
     soaring: buildSoaringmeteoUrl(DEFAULT_LAT, DEFAULT_LON, defaultZoom.soaringZoom),
@@ -217,9 +317,10 @@ function applyDefaults(): void {
   for (const p of panels) {
     const { iframe, open } = panelEls(p.id)
     const url = urls[p.id]
-    setIframeSrc(iframe, url, p.id === 'windy')
+    setIframeSrc(iframe, url, p.id === 'windy' || p.id === 'xcmeteo')
     open.href = openUrls[p.id] ?? url
   }
+  syncPanelUrlLinks(urls, openUrls)
   setStatus(
     'Default view (Soaringmeteo coordinates). Search above to set all panels to your place.',
     'info',

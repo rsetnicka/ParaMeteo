@@ -3,8 +3,8 @@
   line-height: 1.4;
   color: #e8eef5;
   background: #0f1419;
-  /* Search bar + status; keeps each “row” ≈ one viewport below the header */
-  --parameteo-header-chrome: 8rem;
+  /* Search bar + URL toggle + status; keeps each “row” ≈ one viewport below the header */
+  --parameteo-header-chrome: 9.5rem;
   --scrollbar-size: 30px;
   --scrollbar-track: #141a22;
   --scrollbar-thumb: #4a5a72;
@@ -45,6 +45,27 @@ body {
   padding: 0.75rem 1rem;
   background: linear-gradient(180deg, #151b24 0%, #121820 100%);
   border-bottom: 1px solid #2a3544;
+}
+
+.header-url-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.45rem;
+  font-size: 0.875rem;
+  color: #9aa8bc;
+  user-select: none;
+}
+
+.header-url-toggle-input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: #2d6cdf;
+  cursor: pointer;
+}
+
+.header-url-toggle-label {
+  cursor: pointer;
 }
 
 .search-form {
@@ -199,6 +220,56 @@ body::-webkit-scrollbar-thumb:hover,
   font-size: 0.7rem;
   color: #7a8a9e;
   background: #121820;
+}
+
+.panel-urls {
+  display: none;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.68rem;
+  background: #10151c;
+  border-bottom: 1px solid #2a3544;
+}
+
+#app.show-panel-urls .panel-urls {
+  display: block;
+}
+
+.panel-url-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  min-width: 0;
+  margin: 0.15rem 0;
+}
+
+.panel-url-line:first-child {
+  margin-top: 0;
+}
+
+.panel-url-line:last-child {
+  margin-bottom: 0;
+}
+
+.panel-url-label {
+  flex-shrink: 0;
+  width: 4.5rem;
+  color: #6b7c92;
+  font-weight: 500;
+}
+
+.panel-url-link {
+  flex: 1;
+  min-width: 0;
+  color: #8eb8e8;
+  text-decoration: none;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 0.65rem;
+  line-height: 1.35;
+  word-break: break-all;
+}
+
+.panel-url-link:hover {
+  text-decoration: underline;
 }
 
 .panel-body {

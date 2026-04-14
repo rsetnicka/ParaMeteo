@@ -82,9 +82,46 @@ export function buildSoaringmeteoUrl(
   return u.toString()
 }
 
-/** XCMeteo has no stable public deeplink; map centers via in-app search. */
-export function buildXcMeteoUrl(): string {
-  return 'http://www.xcmeteo.net/'
+/**
+ * XCMeteo stores UI state in the query string as comma-separated `name=value`
+ * pairs (see their `state` helper: values are encodeURIComponent with `%3A` → `:`).
+ * - `p`: lon×lat as `${lon}x${lat}` (longitude first)
+ * - `t`: UTC time `YYYY-MM-DDTHH:mm:ssZ` (no ms), always **12:00** on the UTC calendar day chosen below
+ * - `s`: optional place search text (opens / primes the site search)
+ * - `dayOffset`: added to the UTC calendar day of `at` (default 0). Use `1` for “tomorrow” on first load.
+ */
+function xcmeteoTime12Utc(calendarDayUtc: Date): string {
+  const t = new Date(
+    Date.UTC(
+      calendarDayUtc.getUTCFullYear(),
+      calendarDayUtc.getUTCMonth(),
+      calendarDayUtc.getUTCDate(),
+      12,
+      0,
+      0,
+      0,
+    ),
+  )
+  return t.toISOString().slice(0, 19) + 'Z'
+}
+
+export function buildXcMeteoUrl(
+  lat: number,
+  lon: number,
+  options?: { at?: Date; dayOffset?: number; search?: string },
+): string {
+  const base = options?.at ?? new Date()
+  const dayOff = options?.dayOffset ?? 0
+  const calendarDayUtc = new Date(
+    Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate() + dayOff, 0, 0, 0, 0),
+  )
+  const p = `${lon}x${lat}`
+  const t = xcmeteoTime12Utc(calendarDayUtc)
+  const enc = (v: string) => encodeURIComponent(v).replace(/%3A/g, ':')
+  const parts = [`p=${enc(p)}`, `t=${enc(t)}`]
+  const search = options?.search?.trim()
+  if (search) parts.push(`s=${enc(search)}`)
+  return `http://www.xcmeteo.net/?${parts.join(',')}`
 }
 
 export function buildShmuMeteogramUrl(nwpMesto: string): string {
