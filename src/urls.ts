@@ -139,3 +139,61 @@ export function buildShmuAladinUrl(nwpMesto: string): string {
   u.searchParams.set('nwp_mesto', nwpMesto)
   return `${u.toString()}#alaef`
 }
+
+/**
+ * Meteoblue 5-day meteogram (web page). Path segment is `{lat}{N|S}{lon}{E|W}{asl}` (asl in metres;
+ * `0` lets meteoblue infer elevation). Named URLs like `…/straník_slovakia_3057428` also work; coordinates
+ * match any geocoded place.
+ * @see https://www.meteoblue.com/en/weather/forecast/meteogramweb/
+ */
+function meteoblueCoordToken(value: number, axis: 'lat' | 'lon'): string {
+  const abs = Math.abs(value)
+  const s = abs.toFixed(3).replace(/\.?0+$/, '')
+  const num = s.includes('.') ? s : `${s}.0`
+  if (axis === 'lat') return value >= 0 ? `${num}N` : `${num}S`
+  return value >= 0 ? `${num}E` : `${num}W`
+}
+
+/** Path segment after `…/meteogram/` — coordinates or optional named slug from env. */
+function meteoblueWidgetLocationSegment(lat: number, lon: number, aslMeters: number): string {
+  const slug = import.meta.env.VITE_METEOBLUE_WIDGET_SLUG?.trim()
+  if (slug) {
+    try {
+      return encodeURIComponent(decodeURIComponent(slug))
+    } catch {
+      return encodeURIComponent(slug)
+    }
+  }
+  const asl = Math.max(0, Math.round(aslMeters))
+  return `${meteoblueCoordToken(lat, 'lat')}${meteoblueCoordToken(lon, 'lon')}${String(asl)}`
+}
+
+export function buildMeteoblueMeteogramUrl(lat: number, lon: number, aslMeters = 0): string {
+  const asl = Math.max(0, Math.round(aslMeters))
+  const path = `${meteoblueCoordToken(lat, 'lat')}${meteoblueCoordToken(lon, 'lon')}${String(asl)}`
+  return `https://www.meteoblue.com/en/weather/forecast/meteogramweb/${path}`
+}
+
+/**
+ * Official meteogram **widget** iframe URL (path uses the same `{lat}{N|S}{lon}{E|W}{asl}` token as the full site).
+ * Optional `VITE_METEOBLUE_*` keys from the meteoblue widget configurator are appended when set (signed widgets).
+ * @see https://www.meteoblue.com/en/weather/widget/setupmeteogram
+ */
+export function buildMeteoblueWidgetIframeSrc(lat: number, lon: number, aslMeters = 0): string {
+  const pathSeg = meteoblueWidgetLocationSegment(lat, lon, aslMeters)
+  const u = new URL(`https://www.meteoblue.com/en/weather/widget/meteogram/${pathSeg}`)
+  u.searchParams.set('geoloc', 'fixed')
+  u.searchParams.set('temperature_units', 'CELSIUS')
+  u.searchParams.set('windspeed_units', 'KILOMETER_PER_HOUR')
+  u.searchParams.set('precipitation_units', 'MILLIMETER')
+  u.searchParams.set('forecast_days', '5')
+  u.searchParams.set('layout', 'dark')
+  u.searchParams.set('autowidth', 'auto')
+  const userKey = import.meta.env.VITE_METEOBLUE_USER_KEY
+  const embedKey = import.meta.env.VITE_METEOBLUE_EMBED_KEY
+  const sig = import.meta.env.VITE_METEOBLUE_WIDGET_SIG
+  if (userKey) u.searchParams.set('user_key', userKey)
+  if (embedKey) u.searchParams.set('embed_key', embedKey)
+  if (sig) u.searchParams.set('sig', sig)
+  return u.toString()
+}

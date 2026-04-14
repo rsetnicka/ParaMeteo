@@ -2,6 +2,8 @@ import './style.css'
 import { geocode } from './geocode'
 import { loadShmuStations, resolveShmuStation } from './shmuResolve'
 import {
+  buildMeteoblueMeteogramUrl,
+  buildMeteoblueWidgetIframeSrc,
   buildParaglidableUrl,
   buildShmuAladinUrl,
   buildShmuMeteogramUrl,
@@ -12,12 +14,28 @@ import {
   defaultZoom,
 } from './urls'
 
+/** In-panel iframe only when a same-origin proxy strips `X-Frame-Options` (dev server or your host). */
+const METEOBLUE_PANEL_IFRAME =
+  import.meta.env.DEV || Boolean(import.meta.env.VITE_METEOBLUE_WIDGET_IFRAME_ORIGIN?.trim())
+
+function meteobluePanelIframeSrc(lat: number, lon: number, aslMeters = 0): string {
+  const u = new URL(buildMeteoblueWidgetIframeSrc(lat, lon, aslMeters))
+  const pathAndQuery = `${u.pathname}${u.search}`
+  if (import.meta.env.DEV) {
+    return `${location.origin}/meteoblue-widget${pathAndQuery}`
+  }
+  const origin = import.meta.env.VITE_METEOBLUE_WIDGET_IFRAME_ORIGIN?.trim().replace(/\/$/, '')
+  if (origin) return `${origin}/meteoblue-widget${pathAndQuery}`
+  return u.toString()
+}
+
 type PanelId =
   | 'paraglidable'
   | 'shmu-mgram'
   | 'xcmeteo'
   | 'windy'
   | 'shmu-aladin'
+  | 'meteoblue'
   | 'soaring'
 
 const panels: { id: PanelId; title: string; hint?: string; openLabel?: string }[] = [
@@ -29,6 +47,14 @@ const panels: { id: PanelId; title: string; hint?: string; openLabel?: string }[
   },
   { id: 'shmu-mgram', title: 'SHMU — Meteogram (ALADIN)' },
   { id: 'shmu-aladin', title: 'SHMU — EPSGRAM (A-LAEF)' },
+  {
+    id: 'meteoblue',
+    title: 'meteoblue — Meteogram',
+    openLabel: 'Full page',
+    hint: METEOBLUE_PANEL_IFRAME
+      ? 'The dev server (or your `VITE_METEOBLUE_WIDGET_IFRAME_ORIGIN` host) proxies the official widget so it can render here. “Full page” opens the full-site meteogram. Optional keys in `.env` — see README.'
+      : 'meteoblue blocks in-panel frames off their site (browser security). Use “Open widget” in the panel or “Full page” above. Optional widget keys in `.env` — see README.',
+  },
   {
     id: 'windy',
     title: 'Windy',
@@ -123,6 +149,43 @@ function el<K extends keyof HTMLElementTagNameMap>(
     node.append(typeof c === 'string' ? document.createTextNode(c) : c)
   }
   return node
+}
+
+const PANEL_EMBED_URL_POLL_MS = 1000
+let panelEmbedUrlPollId: ReturnType<typeof setInterval> | null = null
+
+/**
+ * Updates the “Embed” URL line from the iframe’s active document when the browser allows it
+ * (same origin as this app, e.g. a local reverse proxy). Cross-origin frames keep the last
+ * URL set by {@link syncPanelUrlLinks}; {@link setPanelEmbedUrlPolling} catches same-origin SPA
+ * navigations while “Show panel URLs” is on.
+ */
+function syncEmbedUrlFromIframe(panelId: PanelId): void {
+  const { iframe, urlEmbed } = panelEls(panelId)
+  if (!iframe || !iframe.contentWindow || !iframe.contentDocument) return
+  try {
+    const href = iframe.contentWindow.location.href
+    if (!href || href === 'about:blank') return
+    urlEmbed.href = href
+    urlEmbed.textContent = href
+    urlEmbed.title = href
+  } catch {
+    /* Inaccessible document (e.g. opaque sandboxed origin). */
+  }
+}
+
+function setPanelEmbedUrlPolling(enabled: boolean): void {
+  if (enabled) {
+    if (panelEmbedUrlPollId !== null) return
+    panelEmbedUrlPollId = window.setInterval(() => {
+      for (const p of panels) {
+        syncEmbedUrlFromIframe(p.id)
+      }
+    }, PANEL_EMBED_URL_POLL_MS)
+  } else if (panelEmbedUrlPollId !== null) {
+    clearInterval(panelEmbedUrlPollId)
+    panelEmbedUrlPollId = null
+  }
 }
 
 function buildShell(): void {
@@ -223,26 +286,106 @@ function buildShell(): void {
     embedLink.dataset.role = 'embed-url'
     openTabLink.dataset.role = 'open-tab-url'
     const body = el('div', { className: 'panel-body' })
-    const isShmu = p.id === 'shmu-mgram' || p.id === 'shmu-aladin'
-    const iframe = el('iframe', {
-      className: 'panel-frame',
-      title: p.title,
-      // SHMU: no sandbox so consent cookies / storage behave like a normal embed (sandboxed
-      // cross-origin frames are often treated more strictly by browsers). Delegate storage-access
-      // so the frame can use unpartitioned cookie access when the site requests it.
-      ...(isShmu
-        ? {
-            loading: 'eager',
-            allow: 'storage-access *',
-          }
-        : {
-            sandbox:
-              'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms',
-            loading: 'lazy',
-            referrerpolicy: 'no-referrer-when-downgrade',
-          }),
-    }) as HTMLIFrameElement
-    body.append(iframe)
+    if (p.id === 'meteoblue' && METEOBLUE_PANEL_IFRAME) {
+      const stack = el('div', { className: 'panel-meteoblue-stack', title: p.title })
+      const iframe = el('iframe', {
+        className: 'panel-frame panel-meteoblue-iframe',
+        title: p.title,
+        frameborder: '0',
+        scrolling: 'no',
+        allowtransparency: 'true',
+        sandbox:
+          'allow-same-origin allow-scripts allow-popups allow-popups-to-escape-sandbox',
+        loading: 'lazy',
+        referrerpolicy: 'no-referrer-when-downgrade',
+      }) as HTMLIFrameElement
+      iframe.addEventListener('load', () => {
+        syncEmbedUrlFromIframe(p.id)
+      })
+      const attribution = el('div', { className: 'panel-meteoblue-attribution' })
+      attribution.append(
+        el(
+          'a',
+          {
+            href: 'https://www.meteoblue.com/en/weather/week/index',
+            target: '_blank',
+            rel: 'noopener noreferrer',
+          },
+          ['meteoblue'],
+        ),
+        ' · ',
+        el(
+          'a',
+          {
+            className: 'panel-meteoblue-widget-tab',
+            href: '#',
+            target: '_blank',
+            rel: 'noopener noreferrer',
+            'data-role': 'meteoblue-widget-link',
+          },
+          ['Open widget on meteoblue.com'],
+        ) as HTMLAnchorElement,
+      )
+      stack.append(iframe, attribution)
+      body.append(stack)
+    } else if (p.id === 'meteoblue') {
+      // Direct https://www.meteoblue.com/… iframes are blocked by X-Frame-Options on other origins.
+      const wrap = el('div', { className: 'panel-frame panel-meteoblue-fallback', title: p.title })
+      wrap.append(
+        el('p', { className: 'panel-meteoblue-fallback-msg' }, [
+          'Browsers refuse to show meteoblue inside a frame here (their site only allows framing on meteoblue.com itself). Run `npm run dev` to use the built-in proxy, or set `VITE_METEOBLUE_WIDGET_IFRAME_ORIGIN` to a host that proxies `/meteoblue-widget/…` and strips `X-Frame-Options` — see README.',
+        ]),
+        el(
+          'a',
+          {
+            className: 'panel-meteoblue-fallback-btn',
+            href: '#',
+            target: '_blank',
+            rel: 'noopener noreferrer',
+            'data-role': 'meteoblue-widget-link',
+          },
+          ['Open widget'],
+        ) as HTMLAnchorElement,
+      )
+      const foot = el('p', { className: 'panel-meteoblue-fallback-foot' })
+      foot.append(
+        el(
+          'a',
+          {
+            href: 'https://www.meteoblue.com/en/weather/week/index',
+            target: '_blank',
+            rel: 'noopener',
+          },
+          ['meteoblue'],
+        ),
+      )
+      wrap.append(foot)
+      body.append(wrap)
+    } else {
+      const isShmu = p.id === 'shmu-mgram' || p.id === 'shmu-aladin'
+      const iframe = el('iframe', {
+        className: 'panel-frame',
+        title: p.title,
+        // SHMU: no sandbox so consent cookies / storage behave like a normal embed (sandboxed
+        // cross-origin frames are often treated more strictly by browsers). Delegate storage-access
+        // so the frame can use unpartitioned cookie access when the site requests it.
+        ...(isShmu
+          ? {
+              loading: 'eager',
+              allow: 'storage-access *',
+            }
+          : {
+              sandbox:
+                'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms',
+              loading: 'lazy',
+              referrerpolicy: 'no-referrer-when-downgrade',
+            }),
+      }) as HTMLIFrameElement
+      iframe.addEventListener('load', () => {
+        syncEmbedUrlFromIframe(p.id)
+      })
+      body.append(iframe)
+    }
     section.append(head)
     if (hint) section.append(hint)
     section.append(urlsBox)
@@ -263,7 +406,16 @@ function buildShell(): void {
     persistSingleColumn(on)
   })
   urlCheckbox.addEventListener('change', () => {
-    app.classList.toggle('show-panel-urls', urlCheckbox.checked)
+    const on = urlCheckbox.checked
+    app.classList.toggle('show-panel-urls', on)
+    if (on) {
+      for (const p of panels) {
+        syncEmbedUrlFromIframe(p.id)
+      }
+      setPanelEmbedUrlPolling(true)
+    } else {
+      setPanelEmbedUrlPolling(false)
+    }
   })
 }
 
@@ -293,7 +445,8 @@ function setIframeSrc(iframe: HTMLIFrameElement, url: string, forceReload: boole
 }
 
 function panelEls(id: PanelId): {
-  iframe: HTMLIFrameElement
+  iframe: HTMLIFrameElement | null
+  meteoblueWidgetLink: HTMLAnchorElement | null
   open: HTMLAnchorElement
   urlEmbed: HTMLAnchorElement
   urlOpenRow: HTMLElement
@@ -301,7 +454,8 @@ function panelEls(id: PanelId): {
 } {
   const section = document.querySelector(`[data-panel="${id}"]`)!
   return {
-    iframe: section.querySelector<HTMLIFrameElement>('.panel-frame')!,
+    iframe: section.querySelector<HTMLIFrameElement>('iframe'),
+    meteoblueWidgetLink: section.querySelector<HTMLAnchorElement>('a[data-role="meteoblue-widget-link"]'),
     open: section.querySelector<HTMLAnchorElement>('.open-link')!,
     urlEmbed: section.querySelector<HTMLAnchorElement>('a.panel-url-link[data-role="embed-url"]')!,
     urlOpenRow: section.querySelector<HTMLElement>('.panel-url-open-row')!,
@@ -371,11 +525,15 @@ async function applySearch(query: string): Promise<void> {
     xcmeteo: buildXcMeteoUrl(lat, lon, { at: new Date(), search: q }),
     windy: buildWindyEmbedUrl(lat, lon, windyZoom),
     'shmu-aladin': buildShmuAladinUrl(shmu.nwpMesto),
+    meteoblue: METEOBLUE_PANEL_IFRAME
+      ? meteobluePanelIframeSrc(lat, lon)
+      : buildMeteoblueWidgetIframeSrc(lat, lon),
     soaring: buildSoaringmeteoUrl(lat, lon, soaringZoom),
   }
 
   const openUrls: Partial<Record<PanelId, string>> = {
     windy: buildWindyUrl(lat, lon, windyZoom),
+    meteoblue: buildMeteoblueMeteogramUrl(lat, lon),
   }
 
   let msg = `Showing: ${geo.displayName}`
@@ -387,9 +545,13 @@ async function applySearch(query: string): Promise<void> {
 
   preservePanelScrollDuring(() => {
     for (const p of panels) {
-      const { iframe, open } = panelEls(p.id)
+      const { iframe, open, meteoblueWidgetLink } = panelEls(p.id)
       const url = urls[p.id]
-      setIframeSrc(iframe, url, p.id === 'windy' || p.id === 'xcmeteo')
+      if (iframe) {
+        setIframeSrc(iframe, url, p.id === 'windy' || p.id === 'xcmeteo')
+      } else if (meteoblueWidgetLink) {
+        meteoblueWidgetLink.href = buildMeteoblueWidgetIframeSrc(lat, lon)
+      }
       open.href = openUrls[p.id] ?? url
     }
     syncPanelUrlLinks(urls, openUrls)
@@ -405,15 +567,23 @@ function applyDefaults(): void {
     xcmeteo: buildXcMeteoUrl(DEFAULT_LAT, DEFAULT_LON, { at: new Date(), dayOffset: 1 }),
     windy: buildWindyEmbedUrl(DEFAULT_LAT, DEFAULT_LON, defaultZoom.windyZoom),
     'shmu-aladin': buildShmuAladinUrl(shmuId),
+    meteoblue: METEOBLUE_PANEL_IFRAME
+      ? meteobluePanelIframeSrc(DEFAULT_LAT, DEFAULT_LON)
+      : buildMeteoblueWidgetIframeSrc(DEFAULT_LAT, DEFAULT_LON),
     soaring: buildSoaringmeteoUrl(DEFAULT_LAT, DEFAULT_LON, defaultZoom.soaringZoom),
   }
   const openUrls: Partial<Record<PanelId, string>> = {
     windy: buildWindyUrl(DEFAULT_LAT, DEFAULT_LON, defaultZoom.windyZoom),
+    meteoblue: buildMeteoblueMeteogramUrl(DEFAULT_LAT, DEFAULT_LON),
   }
   for (const p of panels) {
-    const { iframe, open } = panelEls(p.id)
+    const { iframe, open, meteoblueWidgetLink } = panelEls(p.id)
     const url = urls[p.id]
-    setIframeSrc(iframe, url, p.id === 'windy' || p.id === 'xcmeteo')
+    if (iframe) {
+      setIframeSrc(iframe, url, p.id === 'windy' || p.id === 'xcmeteo')
+    } else if (meteoblueWidgetLink) {
+      meteoblueWidgetLink.href = buildMeteoblueWidgetIframeSrc(DEFAULT_LAT, DEFAULT_LON)
+    }
     open.href = openUrls[p.id] ?? url
   }
   syncPanelUrlLinks(urls, openUrls)

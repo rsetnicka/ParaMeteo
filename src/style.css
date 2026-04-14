@@ -151,7 +151,7 @@ body {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   /* Each panel row is about one viewport tall */
-  grid-template-rows: repeat(3, calc(100svh - var(--parameteo-header-chrome)));
+  grid-template-rows: repeat(4, calc(100svh - var(--parameteo-header-chrome)));
   align-content: start;
   /* row gap, column gap */
   gap: 1px 30px;
@@ -196,7 +196,7 @@ body::-webkit-scrollbar-thumb:hover,
 /* Explicit single-column mode (grid stays full width for edge scrolling) */
 #app.panel-layout-1 .panel-grid {
   grid-template-columns: 1fr;
-  grid-template-rows: repeat(6, calc(100svh - var(--parameteo-header-chrome)));
+  grid-template-rows: repeat(7, calc(100svh - var(--parameteo-header-chrome)));
   gap: 1px;
 }
 
@@ -204,7 +204,7 @@ body::-webkit-scrollbar-thumb:hover,
   /* Narrow viewports: stack to one column only when using the default two-column mode */
   #app:not(.panel-layout-1) .panel-grid {
     grid-template-columns: 1fr;
-    grid-template-rows: repeat(6, calc(100svh - var(--parameteo-header-chrome)));
+    grid-template-rows: repeat(7, calc(100svh - var(--parameteo-header-chrome)));
     gap: 1px;
   }
 }
@@ -314,6 +314,91 @@ body::-webkit-scrollbar-thumb:hover,
   height: 100%;
   border: 0;
   background: #0a0e12;
+}
+
+.panel-meteoblue-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-height: 12rem;
+}
+
+.panel-meteoblue-iframe {
+  flex: 1;
+  width: 100%;
+  min-height: 22rem;
+  height: 36rem;
+  max-height: min(70vh, 40rem);
+  border: 0;
+  overflow: hidden;
+}
+
+.panel-meteoblue-attribution {
+  font-size: 0.8rem;
+  color: #7a8a9e;
+  padding: 0 0.15rem 0.25rem;
+}
+
+.panel-meteoblue-attribution a {
+  color: #6eb0ff;
+  text-decoration: none;
+}
+
+.panel-meteoblue-attribution a:hover {
+  text-decoration: underline;
+}
+
+.panel-meteoblue-widget-tab {
+  font-weight: 500;
+}
+
+.panel-meteoblue-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1.25rem 1rem;
+  text-align: center;
+  overflow: auto;
+}
+
+.panel-meteoblue-fallback-msg {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: #9aa8bc;
+  max-width: 24rem;
+}
+
+.panel-meteoblue-fallback-btn {
+  display: inline-block;
+  padding: 0.55rem 1.25rem;
+  border-radius: 6px;
+  background: #2d6cdf;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.panel-meteoblue-fallback-btn:hover {
+  background: #3a7aee;
+}
+
+.panel-meteoblue-fallback-foot {
+  margin: 0;
+  font-size: 0.68rem;
+  color: #6b7c92;
+}
+
+.panel-meteoblue-fallback-foot a {
+  color: #8eb8e8;
+  text-decoration: none;
+}
+
+.panel-meteoblue-fallback-foot a:hover {
+  text-decoration: underline;
 }
 
 /* Single-column mode: only the map/embed is narrowed; side gutters scroll the page.
