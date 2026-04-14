@@ -1,0 +1,24 @@
+{
+  "places": [
+    {
+      "id": "bratislava",
+      "label": "Bratislava",
+      "lat": 48.1486,
+      "lon": 17.1077,
+      "displayName": "Bratislava, Slovakia",
+      "shmuNwpMesto": "32737",
+      "shmuStationName": "Bratislava (centrum)",
+      "xcmeteoSearch": "Bratislava"
+    },
+    {
+      "id": "kosice",
+      "label": "Košice",
+      "lat": 48.721,
+      "lon": 21.258,
+      "displayName": "Košice, Slovakia",
+      "shmuNwpMesto": "32738",
+      "shmuStationName": "Kosice (centrum)",
+      "xcmeteoSearch": "Košice"
+    }
+  ]
+}

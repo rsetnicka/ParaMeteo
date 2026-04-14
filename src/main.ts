@@ -1,5 +1,7 @@
 import './style.css'
 import { geocode } from './geocode'
+import { favoritePlaces, type FavoritePlace } from './favoritePlaces'
+import type { ShmuResolveResult } from './shmuResolve'
 import { loadShmuStations, resolveShmuStation } from './shmuResolve'
 import {
   buildMeteoblueMeteogramUrl,
@@ -225,6 +227,7 @@ function buildShell(): void {
 
   headerRight.append(colToggle, urlToggle)
 
+  const searchRow = el('div', { className: 'header-search-row' })
   const form = el('form', { className: 'search-form', id: 'search-form' })
   const input = el('input', {
     type: 'search',
@@ -235,9 +238,19 @@ function buildShell(): void {
     'aria-label': 'Location search',
   }) as HTMLInputElement
   const submit = el('button', { type: 'submit', className: 'search-submit' }, ['Search'])
+  const favSelect = el('select', {
+    id: 'favorite-place-select',
+    className: 'favorite-select',
+    'aria-label': 'Quick place',
+  }) as HTMLSelectElement
+  favSelect.append(el('option', { value: '' }, ['Quick place…']))
+  for (const pl of favoritePlaces) {
+    favSelect.append(el('option', { value: pl.id }, [pl.label]))
+  }
   const status = el('p', { className: 'status', id: 'status', 'aria-live': 'polite' })
   form.append(input, submit)
-  headerLeft.append(form, status)
+  searchRow.append(form, favSelect)
+  headerLeft.append(searchRow, status)
   headerInner.append(headerLeft, headerRight)
   header.append(headerInner)
 
@@ -488,6 +501,96 @@ function setStatus(text: string, kind: 'info' | 'error' | 'success' = 'info'): v
   s.className = 'status status--' + kind
 }
 
+function applyResolvedView(params: {
+  lat: number
+  lon: number
+  displayName: string
+  shmu: ShmuResolveResult
+  xcSearch: string
+}): void {
+  const { lat, lon, displayName, shmu, xcSearch } = params
+  const { mapZoom, windyZoom, soaringZoom } = defaultZoom
+
+  const urls: Record<PanelId, string> = {
+    paraglidable: buildParaglidableUrl(lat, lon, mapZoom),
+    'shmu-mgram': buildShmuMeteogramUrl(shmu.nwpMesto),
+    xcmeteo: buildXcMeteoUrl(lat, lon, { at: new Date(), search: xcSearch }),
+    windy: buildWindyEmbedUrl(lat, lon, windyZoom),
+    'shmu-aladin': buildShmuAladinUrl(shmu.nwpMesto),
+    meteoblue: METEOBLUE_PANEL_IFRAME
+      ? meteobluePanelIframeSrc(lat, lon)
+      : buildMeteoblueWidgetIframeSrc(lat, lon),
+    soaring: buildSoaringmeteoUrl(lat, lon, soaringZoom),
+  }
+
+  const openUrls: Partial<Record<PanelId, string>> = {
+    windy: buildWindyUrl(lat, lon, windyZoom),
+    meteoblue: buildMeteoblueMeteogramUrl(lat, lon),
+  }
+
+  let msg = `Showing: ${displayName}`
+  if (shmu.degraded && shmu.message) {
+    msg += ` — SHMU: ${shmu.message}`
+  } else if (shmu.matchedName) {
+    msg += ` — SHMU station: ${shmu.matchedName}`
+  }
+
+  preservePanelScrollDuring(() => {
+    for (const p of panels) {
+      const { iframe, open, meteoblueWidgetLink } = panelEls(p.id)
+      const url = urls[p.id]
+      if (iframe) {
+        setIframeSrc(iframe, url, p.id === 'windy' || p.id === 'xcmeteo')
+      } else if (meteoblueWidgetLink) {
+        meteoblueWidgetLink.href = buildMeteoblueWidgetIframeSrc(lat, lon)
+      }
+      open.href = openUrls[p.id] ?? url
+    }
+    syncPanelUrlLinks(urls, openUrls)
+    setStatus(msg, 'success')
+  })
+}
+
+async function applyFavoritePlace(place: FavoritePlace): Promise<void> {
+  setStatus('Updating panels…', 'info')
+  const xcSearch = (place.xcmeteoSearch ?? place.label).trim()
+  const syntheticGeo = {
+    lat: place.lat,
+    lon: place.lon,
+    displayName: place.displayName,
+  }
+  let shmu: ShmuResolveResult
+  try {
+    const stationsOrFailed = await loadShmuStations().then(
+      (s) => s,
+      () => null as null,
+    )
+    const fixed = place.shmuNwpMesto?.trim()
+    if (fixed) {
+      shmu = {
+        nwpMesto: fixed,
+        matchedName: place.shmuStationName?.trim() || place.label,
+        degraded: false,
+        message: null,
+      }
+    } else {
+      const q = xcSearch || place.label
+      shmu = await resolveShmuStation(q, syntheticGeo, stationsOrFailed)
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    setStatus(msg, 'error')
+    return
+  }
+  applyResolvedView({
+    lat: place.lat,
+    lon: place.lon,
+    displayName: place.displayName,
+    shmu,
+    xcSearch,
+  })
+}
+
 async function applySearch(query: string): Promise<void> {
   const q = query.trim()
   if (!q) {
@@ -515,47 +618,12 @@ async function applySearch(query: string): Promise<void> {
     return
   }
 
-  const lat = geo.lat
-  const lon = geo.lon
-  const { mapZoom, windyZoom, soaringZoom } = defaultZoom
-
-  const urls: Record<PanelId, string> = {
-    paraglidable: buildParaglidableUrl(lat, lon, mapZoom),
-    'shmu-mgram': buildShmuMeteogramUrl(shmu.nwpMesto),
-    xcmeteo: buildXcMeteoUrl(lat, lon, { at: new Date(), search: q }),
-    windy: buildWindyEmbedUrl(lat, lon, windyZoom),
-    'shmu-aladin': buildShmuAladinUrl(shmu.nwpMesto),
-    meteoblue: METEOBLUE_PANEL_IFRAME
-      ? meteobluePanelIframeSrc(lat, lon)
-      : buildMeteoblueWidgetIframeSrc(lat, lon),
-    soaring: buildSoaringmeteoUrl(lat, lon, soaringZoom),
-  }
-
-  const openUrls: Partial<Record<PanelId, string>> = {
-    windy: buildWindyUrl(lat, lon, windyZoom),
-    meteoblue: buildMeteoblueMeteogramUrl(lat, lon),
-  }
-
-  let msg = `Showing: ${geo.displayName}`
-  if (shmu.degraded && shmu.message) {
-    msg += ` — SHMU: ${shmu.message}`
-  } else if (shmu.matchedName) {
-    msg += ` — SHMU station: ${shmu.matchedName}`
-  }
-
-  preservePanelScrollDuring(() => {
-    for (const p of panels) {
-      const { iframe, open, meteoblueWidgetLink } = panelEls(p.id)
-      const url = urls[p.id]
-      if (iframe) {
-        setIframeSrc(iframe, url, p.id === 'windy' || p.id === 'xcmeteo')
-      } else if (meteoblueWidgetLink) {
-        meteoblueWidgetLink.href = buildMeteoblueWidgetIframeSrc(lat, lon)
-      }
-      open.href = openUrls[p.id] ?? url
-    }
-    syncPanelUrlLinks(urls, openUrls)
-    setStatus(msg, 'success')
+  applyResolvedView({
+    lat: geo.lat,
+    lon: geo.lon,
+    displayName: geo.displayName,
+    shmu,
+    xcSearch: q,
   })
 }
 
@@ -598,6 +666,17 @@ applyDefaults()
 
 document.getElementById('search-form')!.addEventListener('submit', (ev) => {
   ev.preventDefault()
+  ;(document.getElementById('favorite-place-select') as HTMLSelectElement).value = ''
   const input = document.getElementById('place-query') as HTMLInputElement
   void applySearch(input.value)
+})
+
+document.getElementById('favorite-place-select')!.addEventListener('change', (ev) => {
+  const id = (ev.target as HTMLSelectElement).value
+  if (!id) return
+  const place = favoritePlaces.find((p) => p.id === id)
+  if (!place) return
+  const input = document.getElementById('place-query') as HTMLInputElement
+  input.value = place.label
+  void applyFavoritePlace(place)
 })
