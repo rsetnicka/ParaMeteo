@@ -47,25 +47,49 @@ body {
   border-bottom: 1px solid #2a3544;
 }
 
-.header-url-toggle {
+.app-header-inner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem 1.25rem;
+}
+
+.app-header-left {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.app-header-right {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.4rem;
+}
+
+.header-check-row {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 0.45rem;
-  margin-bottom: 0.45rem;
+  width: 100%;
   font-size: 0.875rem;
   color: #9aa8bc;
   user-select: none;
 }
 
-.header-url-toggle-input {
+.header-check-input {
   width: 1rem;
   height: 1rem;
   accent-color: #2d6cdf;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
-.header-url-toggle-label {
+.header-check-label {
   cursor: pointer;
+  text-align: right;
 }
 
 .search-form {
@@ -126,7 +150,7 @@ body {
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  /* Each logical row ≈ one viewport tall; overflow scrolls to the next */
+  /* Each panel row is about one viewport tall */
   grid-template-rows: repeat(3, calc(100svh - var(--parameteo-header-chrome)));
   align-content: start;
   /* row gap, column gap */
@@ -137,7 +161,6 @@ body {
   /* Always show vertical track so width stays consistent and panels don’t sit under it */
   overflow-y: scroll;
   overscroll-behavior: contain;
-  scroll-snap-type: y proximity;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   scrollbar-width: thin;
 }
@@ -170,8 +193,16 @@ body::-webkit-scrollbar-thumb:hover,
   background: var(--scrollbar-thumb-hover);
 }
 
+/* Explicit single-column mode (grid stays full width for edge scrolling) */
+#app.panel-layout-1 .panel-grid {
+  grid-template-columns: 1fr;
+  grid-template-rows: repeat(6, calc(100svh - var(--parameteo-header-chrome)));
+  gap: 1px;
+}
+
 @media (max-width: 720px) {
-  .panel-grid {
+  /* Narrow viewports: stack to one column only when using the default two-column mode */
+  #app:not(.panel-layout-1) .panel-grid {
     grid-template-columns: 1fr;
     grid-template-rows: repeat(6, calc(100svh - var(--parameteo-header-chrome)));
     gap: 1px;
@@ -184,8 +215,6 @@ body::-webkit-scrollbar-thumb:hover,
   min-height: 0;
   height: 100%;
   background: #151b24;
-  scroll-snap-align: start;
-  scroll-snap-stop: normal;
 }
 
 .panel-head {
@@ -285,4 +314,15 @@ body::-webkit-scrollbar-thumb:hover,
   height: 100%;
   border: 0;
   background: #0a0e12;
+}
+
+/* Single-column mode: only the map/embed is narrowed; side gutters scroll the page.
+   Must set an explicit width — `width: auto` on iframes resolves to ~300px intrinsic size. */
+#app.panel-layout-1 .panel-frame {
+  inset: auto;
+  top: 0;
+  bottom: 0;
+  left: 5%;
+  width: 90%;
+  height: 100%;
 }

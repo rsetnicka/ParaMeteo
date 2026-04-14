@@ -41,6 +41,70 @@ const panels: { id: PanelId; title: string; hint?: string; openLabel?: string }[
 const DEFAULT_LAT = 48.509
 const DEFAULT_LON = 17.322
 
+/** `1` = single column (default), `2` = two columns. Max-Age ~10y (practical “indefinite”). */
+const PANEL_COLUMNS_COOKIE = 'parameteo_panel_columns'
+const PANEL_COLUMNS_MAX_AGE_SEC = 10 * 365 * 24 * 60 * 60
+
+function getCookie(name: string): string | null {
+  const prefix = `${encodeURIComponent(name)}=`
+  for (const part of document.cookie.split(';')) {
+    const p = part.trim()
+    if (p.startsWith(prefix)) {
+      const v = p.slice(prefix.length)
+      try {
+        return decodeURIComponent(v)
+      } catch {
+        return v
+      }
+    }
+  }
+  return null
+}
+
+function setCookie(name: string, value: string, maxAgeSec: number): void {
+  const parts = [
+    `${encodeURIComponent(name)}=${encodeURIComponent(value)}`,
+    'Path=/',
+    `Max-Age=${String(maxAgeSec)}`,
+    'SameSite=Lax',
+  ]
+  if (location.protocol === 'https:') parts.push('Secure')
+  document.cookie = parts.join('; ')
+}
+
+function readStoredSingleColumn(): boolean {
+  const raw = getCookie(PANEL_COLUMNS_COOKIE)
+  if (raw === '2') return false
+  return true
+}
+
+function persistSingleColumn(single: boolean): void {
+  setCookie(PANEL_COLUMNS_COOKIE, single ? '1' : '2', PANEL_COLUMNS_MAX_AGE_SEC)
+}
+
+/** Keeps `.panel-grid` scroll position across panel URL / iframe updates (iframes load async). */
+function preservePanelScrollDuring(fn: () => void): void {
+  const grid = document.querySelector<HTMLElement>('.panel-grid')
+  if (!grid) {
+    fn()
+    return
+  }
+  const y = grid.scrollTop
+  fn()
+  const restore = (): void => {
+    grid.scrollTop = y
+  }
+  restore()
+  queueMicrotask(restore)
+  requestAnimationFrame(() => {
+    restore()
+    requestAnimationFrame(restore)
+  })
+  window.setTimeout(restore, 0)
+  window.setTimeout(restore, 150)
+  window.setTimeout(restore, 450)
+}
+
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   props: Record<string, string | boolean> = {},
@@ -66,18 +130,37 @@ function buildShell(): void {
   root.innerHTML = ''
 
   const header = el('header', { className: 'app-header' })
-  const urlToggle = el('div', { className: 'header-url-toggle' })
+  const headerInner = el('div', { className: 'app-header-inner' })
+  const headerLeft = el('div', { className: 'app-header-left' })
+  const headerRight = el('div', { className: 'app-header-right' })
+
+  const colToggle = el('div', { className: 'header-check-row' })
+  const colCheckbox = el('input', {
+    type: 'checkbox',
+    id: 'toggle-single-column',
+    className: 'header-check-input',
+  }) as HTMLInputElement
+  const colLabel = el(
+    'label',
+    { className: 'header-check-label', for: 'toggle-single-column' },
+    ['Single column'],
+  )
+  colToggle.append(colLabel, colCheckbox)
+
+  const urlToggle = el('div', { className: 'header-check-row' })
   const urlCheckbox = el('input', {
     type: 'checkbox',
     id: 'toggle-panel-urls',
-    className: 'header-url-toggle-input',
+    className: 'header-check-input',
   }) as HTMLInputElement
   const urlLabel = el(
     'label',
-    { className: 'header-url-toggle-label', for: 'toggle-panel-urls' },
+    { className: 'header-check-label', for: 'toggle-panel-urls' },
     ['Show panel URLs'],
   )
-  urlToggle.append(urlCheckbox, urlLabel)
+  urlToggle.append(urlLabel, urlCheckbox)
+
+  headerRight.append(colToggle, urlToggle)
 
   const form = el('form', { className: 'search-form', id: 'search-form' })
   const input = el('input', {
@@ -91,7 +174,9 @@ function buildShell(): void {
   const submit = el('button', { type: 'submit', className: 'search-submit' }, ['Search'])
   const status = el('p', { className: 'status', id: 'status', 'aria-live': 'polite' })
   form.append(input, submit)
-  header.append(urlToggle, form, status)
+  headerLeft.append(form, status)
+  headerInner.append(headerLeft, headerRight)
+  header.append(headerInner)
 
   const grid = el('main', { className: 'panel-grid' })
   for (const p of panels) {
@@ -168,6 +253,15 @@ function buildShell(): void {
   root.append(header, grid)
 
   const app = document.querySelector<HTMLDivElement>('#app')!
+  const singleColumn = readStoredSingleColumn()
+  colCheckbox.checked = singleColumn
+  app.classList.toggle('panel-layout-1', singleColumn)
+
+  colCheckbox.addEventListener('change', () => {
+    const on = colCheckbox.checked
+    app.classList.toggle('panel-layout-1', on)
+    persistSingleColumn(on)
+  })
   urlCheckbox.addEventListener('change', () => {
     app.classList.toggle('show-panel-urls', urlCheckbox.checked)
   })
@@ -284,21 +378,23 @@ async function applySearch(query: string): Promise<void> {
     windy: buildWindyUrl(lat, lon, windyZoom),
   }
 
-  for (const p of panels) {
-    const { iframe, open } = panelEls(p.id)
-    const url = urls[p.id]
-    setIframeSrc(iframe, url, p.id === 'windy' || p.id === 'xcmeteo')
-    open.href = openUrls[p.id] ?? url
-  }
-  syncPanelUrlLinks(urls, openUrls)
-
   let msg = `Showing: ${geo.displayName}`
   if (shmu.degraded && shmu.message) {
     msg += ` — SHMU: ${shmu.message}`
   } else if (shmu.matchedName) {
     msg += ` — SHMU station: ${shmu.matchedName}`
   }
-  setStatus(msg, 'success')
+
+  preservePanelScrollDuring(() => {
+    for (const p of panels) {
+      const { iframe, open } = panelEls(p.id)
+      const url = urls[p.id]
+      setIframeSrc(iframe, url, p.id === 'windy' || p.id === 'xcmeteo')
+      open.href = openUrls[p.id] ?? url
+    }
+    syncPanelUrlLinks(urls, openUrls)
+    setStatus(msg, 'success')
+  })
 }
 
 function applyDefaults(): void {

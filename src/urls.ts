@@ -39,7 +39,8 @@ export function buildWindyUrl(lat: number, lon: number, zoom: number): string {
 
 /**
  * Official embed widget — intended for iframes (see https://embed.windy.com/).
- * Adds `detail=meteogram` + marker so the forecast chart opens for the geocoded point.
+ * Adds `detail=meteogram`, `marker=true`, and `detailLat` / `detailLon` so the spot
+ * (pin + meteogram) matches the geocoded place; wind speed uses m/s.
  * Full search UI is only on windy.com — use {@link buildWindyUrl} in a new tab for that.
  */
 export function buildWindyEmbedUrl(lat: number, lon: number, zoom: number): string {
@@ -62,7 +63,7 @@ export function buildWindyEmbedUrl(lat: number, lon: number, zoom: number): stri
   u.searchParams.set('message', '')
   u.searchParams.set('calendar', '')
   u.searchParams.set('pressure', '')
-  u.searchParams.set('metricWind', 'default')
+  u.searchParams.set('metricWind', 'm/s')
   u.searchParams.set('metricTemp', 'default')
   u.searchParams.set('radarRange', '-1')
   return u.toString()
