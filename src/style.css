@@ -1,0 +1,217 @@
+:root {
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.4;
+  color: #e8eef5;
+  background: #0f1419;
+  /* Search bar + status; keeps each “row” ≈ one viewport below the header */
+  --parameteo-header-chrome: 8rem;
+  --scrollbar-size: 30px;
+  --scrollbar-track: #141a22;
+  --scrollbar-thumb: #4a5a72;
+  --scrollbar-thumb-hover: #5d7194;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  height: 100%;
+  /* Keeps layout from sitting under overlay scrollbars; reserves a stable gutter */
+  scrollbar-gutter: stable;
+}
+
+body {
+  margin: 0;
+  height: 100%;
+  min-height: 100%;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+}
+
+#app {
+  height: 100%;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.app-header {
+  flex-shrink: 0;
+  z-index: 10;
+  padding: 0.75rem 1rem;
+  background: linear-gradient(180deg, #151b24 0%, #121820 100%);
+  border-bottom: 1px solid #2a3544;
+}
+
+.search-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  max-width: 56rem;
+}
+
+.search-form input[type='search'] {
+  flex: 1 1 16rem;
+  min-width: 12rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #3d4d63;
+  border-radius: 6px;
+  background: #0f1419;
+  color: #e8eef5;
+  font-size: 1rem;
+}
+
+.search-form input:focus {
+  outline: 2px solid #4a90d9;
+  outline-offset: 1px;
+}
+
+.search-submit {
+  padding: 0.5rem 1rem;
+  border: none;
+  border-radius: 6px;
+  background: #2d6cdf;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.search-submit:hover {
+  background: #3a7aee;
+}
+
+.status {
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+  color: #9aa8bc;
+  max-width: 56rem;
+}
+
+.status--error {
+  color: #f0a8a8;
+}
+
+.status--success {
+  color: #a8d4a8;
+}
+
+.panel-grid {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  /* Each logical row ≈ one viewport tall; overflow scrolls to the next */
+  grid-template-rows: repeat(3, calc(100svh - var(--parameteo-header-chrome)));
+  align-content: start;
+  /* row gap, column gap */
+  gap: 1px 30px;
+  /* Gap shows this color; matches page so column gutters aren’t a gray bar */
+  background: #0f1419;
+  overflow-x: hidden;
+  /* Always show vertical track so width stays consistent and panels don’t sit under it */
+  overflow-y: scroll;
+  overscroll-behavior: contain;
+  scroll-snap-type: y proximity;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+}
+
+/* Fixed-width scrollbars (Chromium, Safari, Edge); width from --scrollbar-size */
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.panel-grid::-webkit-scrollbar {
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
+}
+
+html::-webkit-scrollbar-track,
+body::-webkit-scrollbar-track,
+.panel-grid::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+html::-webkit-scrollbar-thumb,
+body::-webkit-scrollbar-thumb,
+.panel-grid::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
+  border: 2px solid var(--scrollbar-track);
+}
+
+html::-webkit-scrollbar-thumb:hover,
+body::-webkit-scrollbar-thumb:hover,
+.panel-grid::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+@media (max-width: 720px) {
+  .panel-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: repeat(6, calc(100svh - var(--parameteo-header-chrome)));
+    gap: 1px;
+  }
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  background: #151b24;
+  scroll-snap-align: start;
+  scroll-snap-stop: normal;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  background: #1a222d;
+  border-bottom: 1px solid #2a3544;
+}
+
+.panel-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #c5d0e0;
+}
+
+.open-link {
+  font-size: 0.75rem;
+  color: #6eb0ff;
+  text-decoration: none;
+}
+
+.open-link:hover {
+  text-decoration: underline;
+}
+
+.panel-hint {
+  margin: 0;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.7rem;
+  color: #7a8a9e;
+  background: #121820;
+}
+
+.panel-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.panel-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #0a0e12;
+}
