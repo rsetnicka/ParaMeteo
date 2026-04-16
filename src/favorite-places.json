@@ -11,6 +11,30 @@
       "xcmeteoSearch": "Bratislava"
     },
     {
+      "id": "donovaly",
+      "label": "Donovaly",
+      "lat": 48.8780872,
+      "lon": 19.2242108,
+      "displayName": "Donovaly, Slovakia",
+      "xcmeteoSearch": "Donovaly"
+    },
+    {
+      "id": "horna-suca",
+      "label": "Horná Súča",
+      "lat": 48.9735688,
+      "lon": 17.9769819,
+      "displayName": "Horná Súča, Slovakia",
+      "xcmeteoSearch": "Horná Súča"
+    },
+    {
+      "id": "inovec",
+      "label": "Inovec",
+      "lat": 48.7747895,
+      "lon": 18.041347,
+      "displayName": "Inovec, Slovakia",
+      "xcmeteoSearch": "Inovec"
+    },
+    {
       "id": "kosice",
       "label": "Košice",
       "lat": 48.721,
@@ -19,6 +43,62 @@
       "shmuNwpMesto": "32738",
       "shmuStationName": "Kosice (centrum)",
       "xcmeteoSearch": "Košice"
+    },
+    {
+      "id": "kubinska-hola",
+      "label": "Kubínska Hoľa",
+      "lat": 49.2821585,
+      "lon": 19.2746363,
+      "displayName": "Kubínska Hoľa, Slovakia",
+      "xcmeteoSearch": "Kubínska Hoľa"
+    },
+    {
+      "id": "martinske-hole",
+      "label": "Martinské Hole",
+      "lat": 49.0928673,
+      "lon": 18.8294956,
+      "displayName": "Martinské Hole, Slovakia",
+      "xcmeteoSearch": "Martinské Hole"
+    },
+    {
+      "id": "oresany-slepy-vrch",
+      "label": "Orešany (Slepý vrch)",
+      "lat": 48.4581769,
+      "lon": 17.4125162,
+      "displayName": "Slepý vrch, Horné Orešany, Slovakia",
+      "xcmeteoSearch": "Horné Orešany"
+    },
+    {
+      "id": "plavecky-hrad",
+      "label": "Plavecký Hrad",
+      "lat": 48.4939729,
+      "lon": 17.2685181,
+      "displayName": "Plavecký hrad, Slovakia",
+      "xcmeteoSearch": "Plavecký hrad"
+    },
+    {
+      "id": "slopovo",
+      "label": "Slopovo",
+      "lat": 48.5958005,
+      "lon": 19.8418891,
+      "displayName": "Slopovo, Slovakia",
+      "xcmeteoSearch": "Slopovo"
+    },
+    {
+      "id": "stranik",
+      "label": "Straník",
+      "lat": 49.2373635,
+      "lon": 18.82728,
+      "displayName": "Straník, Slovakia",
+      "xcmeteoSearch": "Straník"
+    },
+    {
+      "id": "zobor",
+      "label": "Zobor",
+      "lat": 48.3464549,
+      "lon": 18.1087885,
+      "displayName": "Zobor, Slovakia",
+      "xcmeteoSearch": "Zobor"
     }
   ]
 }

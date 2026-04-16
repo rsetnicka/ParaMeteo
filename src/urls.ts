@@ -154,21 +154,48 @@ function meteoblueCoordToken(value: number, axis: 'lat' | 'lon'): string {
   return value >= 0 ? `${num}E` : `${num}W`
 }
 
-/** Path segment after `…/meteogram/` — coordinates or optional named slug from env. */
-function meteoblueWidgetLocationSegment(lat: number, lon: number, aslMeters: number): string {
-  const slug = import.meta.env.VITE_METEOBLUE_WIDGET_SLUG?.trim()
-  if (slug) {
-    try {
-      return encodeURIComponent(decodeURIComponent(slug))
-    } catch {
-      return encodeURIComponent(slug)
-    }
+export type MeteobluePathOptions = {
+  /** Path segment from meteoblue location search (`url` field), e.g. `bratislava_slovakia_3060972`. */
+  namedSlug?: string
+}
+
+function encodeMeteobluePathSegment(segment: string): string {
+  try {
+    return encodeURIComponent(decodeURIComponent(segment))
+  } catch {
+    return encodeURIComponent(segment)
+  }
+}
+
+/** Path segment after `…/meteogram/` — env slug, resolved name, or coordinates. */
+function meteoblueWidgetLocationSegment(
+  lat: number,
+  lon: number,
+  aslMeters: number,
+  pathOptions?: MeteobluePathOptions,
+): string {
+  const envSlug = import.meta.env.VITE_METEOBLUE_WIDGET_SLUG?.trim()
+  if (envSlug) {
+    return encodeMeteobluePathSegment(envSlug)
+  }
+  const named = pathOptions?.namedSlug?.trim()
+  if (named) {
+    return encodeMeteobluePathSegment(named)
   }
   const asl = Math.max(0, Math.round(aslMeters))
   return `${meteoblueCoordToken(lat, 'lat')}${meteoblueCoordToken(lon, 'lon')}${String(asl)}`
 }
 
-export function buildMeteoblueMeteogramUrl(lat: number, lon: number, aslMeters = 0): string {
+export function buildMeteoblueMeteogramUrl(
+  lat: number,
+  lon: number,
+  aslMeters = 0,
+  pathOptions?: MeteobluePathOptions,
+): string {
+  const named = pathOptions?.namedSlug?.trim()
+  if (named) {
+    return `https://www.meteoblue.com/en/weather/forecast/meteogramweb/${encodeMeteobluePathSegment(named)}`
+  }
   const asl = Math.max(0, Math.round(aslMeters))
   const path = `${meteoblueCoordToken(lat, 'lat')}${meteoblueCoordToken(lon, 'lon')}${String(asl)}`
   return `https://www.meteoblue.com/en/weather/forecast/meteogramweb/${path}`
@@ -179,12 +206,17 @@ export function buildMeteoblueMeteogramUrl(lat: number, lon: number, aslMeters =
  * Optional `VITE_METEOBLUE_*` keys from the meteoblue widget configurator are appended when set (signed widgets).
  * @see https://www.meteoblue.com/en/weather/widget/setupmeteogram
  */
-export function buildMeteoblueWidgetIframeSrc(lat: number, lon: number, aslMeters = 0): string {
-  const pathSeg = meteoblueWidgetLocationSegment(lat, lon, aslMeters)
+export function buildMeteoblueWidgetIframeSrc(
+  lat: number,
+  lon: number,
+  aslMeters = 0,
+  pathOptions?: MeteobluePathOptions,
+): string {
+  const pathSeg = meteoblueWidgetLocationSegment(lat, lon, aslMeters, pathOptions)
   const u = new URL(`https://www.meteoblue.com/en/weather/widget/meteogram/${pathSeg}`)
   u.searchParams.set('geoloc', 'fixed')
   u.searchParams.set('temperature_units', 'CELSIUS')
-  u.searchParams.set('windspeed_units', 'KILOMETER_PER_HOUR')
+  u.searchParams.set('windspeed_units', 'METER_PER_SECOND')
   u.searchParams.set('precipitation_units', 'MILLIMETER')
   u.searchParams.set('forecast_days', '5')
   u.searchParams.set('layout', 'dark')

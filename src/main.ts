@@ -1,6 +1,7 @@
 import './style.css'
 import { geocode } from './geocode'
 import { favoritePlaces, type FavoritePlace } from './favoritePlaces'
+import { resolveMeteoblueSlug } from './meteoblueResolve'
 import type { ShmuResolveResult } from './shmuResolve'
 import { loadShmuStations, resolveShmuStation } from './shmuResolve'
 import {
@@ -14,14 +15,20 @@ import {
   buildWindyUrl,
   buildXcMeteoUrl,
   defaultZoom,
+  type MeteobluePathOptions,
 } from './urls'
 
 /** In-panel iframe only when a same-origin proxy strips `X-Frame-Options` (dev server or your host). */
 const METEOBLUE_PANEL_IFRAME =
   import.meta.env.DEV || Boolean(import.meta.env.VITE_METEOBLUE_WIDGET_IFRAME_ORIGIN?.trim())
 
-function meteobluePanelIframeSrc(lat: number, lon: number, aslMeters = 0): string {
-  const u = new URL(buildMeteoblueWidgetIframeSrc(lat, lon, aslMeters))
+function meteobluePanelIframeSrc(
+  lat: number,
+  lon: number,
+  aslMeters = 0,
+  pathOptions?: MeteobluePathOptions,
+): string {
+  const u = new URL(buildMeteoblueWidgetIframeSrc(lat, lon, aslMeters, pathOptions))
   const pathAndQuery = `${u.pathname}${u.search}`
   if (import.meta.env.DEV) {
     return `${location.origin}/meteoblue-widget${pathAndQuery}`
@@ -47,8 +54,6 @@ const panels: { id: PanelId; title: string; hint?: string; openLabel?: string }[
     title: 'XCMeteo',
     hint: 'Location and time are passed in the page URL (same as sharing from XCMeteo).',
   },
-  { id: 'shmu-mgram', title: 'SHMU — Meteogram (ALADIN)' },
-  { id: 'shmu-aladin', title: 'SHMU — EPSGRAM (A-LAEF)' },
   {
     id: 'meteoblue',
     title: 'meteoblue — Meteogram',
@@ -64,6 +69,8 @@ const panels: { id: PanelId; title: string; hint?: string; openLabel?: string }[
     openLabel: 'Meteogram',
   },
   { id: 'soaring', title: 'Soaringmeteo' },
+  { id: 'shmu-mgram', title: 'SHMU — Meteogram (ALADIN)' },
+  { id: 'shmu-aladin', title: 'SHMU — EPSGRAM (A-LAEF)' },
 ]
 
 const DEFAULT_LAT = 48.509
@@ -501,15 +508,21 @@ function setStatus(text: string, kind: 'info' | 'error' | 'success' = 'info'): v
   s.className = 'status status--' + kind
 }
 
-function applyResolvedView(params: {
+async function applyResolvedView(params: {
   lat: number
   lon: number
   displayName: string
   shmu: ShmuResolveResult
   xcSearch: string
-}): void {
-  const { lat, lon, displayName, shmu, xcSearch } = params
+  /** Search text for meteoblue’s named URL slug (coordinates stay from lat/lon). */
+  meteoblueQuery: string
+}): Promise<void> {
+  const { lat, lon, displayName, shmu, xcSearch, meteoblueQuery } = params
   const { mapZoom, windyZoom, soaringZoom } = defaultZoom
+
+  const mb = await resolveMeteoblueSlug(meteoblueQuery, lat, lon)
+  const mbPath: MeteobluePathOptions | undefined = mb ? { namedSlug: mb.slug } : undefined
+  const mbAsl = mb?.asl ?? 0
 
   const urls: Record<PanelId, string> = {
     paraglidable: buildParaglidableUrl(lat, lon, mapZoom),
@@ -518,14 +531,14 @@ function applyResolvedView(params: {
     windy: buildWindyEmbedUrl(lat, lon, windyZoom),
     'shmu-aladin': buildShmuAladinUrl(shmu.nwpMesto),
     meteoblue: METEOBLUE_PANEL_IFRAME
-      ? meteobluePanelIframeSrc(lat, lon)
-      : buildMeteoblueWidgetIframeSrc(lat, lon),
+      ? meteobluePanelIframeSrc(lat, lon, mbAsl, mbPath)
+      : buildMeteoblueWidgetIframeSrc(lat, lon, mbAsl, mbPath),
     soaring: buildSoaringmeteoUrl(lat, lon, soaringZoom),
   }
 
   const openUrls: Partial<Record<PanelId, string>> = {
     windy: buildWindyUrl(lat, lon, windyZoom),
-    meteoblue: buildMeteoblueMeteogramUrl(lat, lon),
+    meteoblue: buildMeteoblueMeteogramUrl(lat, lon, mbAsl, mbPath),
   }
 
   let msg = `Showing: ${displayName}`
@@ -542,7 +555,7 @@ function applyResolvedView(params: {
       if (iframe) {
         setIframeSrc(iframe, url, p.id === 'windy' || p.id === 'xcmeteo')
       } else if (meteoblueWidgetLink) {
-        meteoblueWidgetLink.href = buildMeteoblueWidgetIframeSrc(lat, lon)
+        meteoblueWidgetLink.href = buildMeteoblueWidgetIframeSrc(lat, lon, mbAsl, mbPath)
       }
       open.href = openUrls[p.id] ?? url
     }
@@ -582,12 +595,14 @@ async function applyFavoritePlace(place: FavoritePlace): Promise<void> {
     setStatus(msg, 'error')
     return
   }
-  applyResolvedView({
+  const meteoblueQuery = (place.xcmeteoSearch ?? place.label).trim() || place.displayName
+  await applyResolvedView({
     lat: place.lat,
     lon: place.lon,
     displayName: place.displayName,
     shmu,
     xcSearch,
+    meteoblueQuery,
   })
 }
 
@@ -618,12 +633,13 @@ async function applySearch(query: string): Promise<void> {
     return
   }
 
-  applyResolvedView({
+  await applyResolvedView({
     lat: geo.lat,
     lon: geo.lon,
     displayName: geo.displayName,
     shmu,
     xcSearch: q,
+    meteoblueQuery: q,
   })
 }
 
